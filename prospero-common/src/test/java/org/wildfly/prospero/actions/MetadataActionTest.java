@@ -25,11 +25,13 @@ import org.junit.runner.RunWith;
 import org.mockito.Mock;
 import org.mockito.junit.MockitoJUnitRunner;
 import org.wildfly.channel.Channel;
+import org.wildfly.channel.Repository;
 import org.wildfly.prospero.api.InstallationMetadata;
 import org.wildfly.prospero.api.exceptions.MetadataException;
 import org.wildfly.prospero.model.ProsperoConfig;
 
 import java.util.ArrayList;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.Assert.assertThrows;
@@ -57,9 +59,15 @@ public class MetadataActionTest {
 
     @Test
     public void addDuplicatedChannelNameThrowsException() throws Exception {
-        metadataAction.addChannel(new Channel("test-1", null, null, null, null, null, null));
+        metadataAction.addChannel(new Channel.Builder()
+                .setName("test-1")
+                .setRepositories(List.of(new Repository("test", "http://test.te")))
+                .build());
         assertThrows(MetadataException.class, ()->
-            metadataAction.addChannel(new Channel("test-1", null, null, null, null, null, null))
+            metadataAction.addChannel(new Channel.Builder()
+                    .setName("test-1")
+                    .setRepositories(List.of(new Repository("test", "http://test.te")))
+                    .build())
         );
 
         assertThat(channels)

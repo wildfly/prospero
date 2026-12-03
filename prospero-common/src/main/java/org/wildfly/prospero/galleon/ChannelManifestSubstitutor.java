@@ -61,13 +61,9 @@ public class ChannelManifestSubstitutor {
                 }
                 logger.debug("Channel's manifest URL " + url + " is substituted by " + substituted);
                 ChannelManifestCoordinate substitutedChannelManifestCoordinate = new ChannelManifestCoordinate(substitutedURL);
-                if (channel.getSchemaVersion().isEmpty()) {
-                    return new Channel(channel.getName(), channel.getDescription(), channel.getVendor(), channel.getRepositories(), substitutedChannelManifestCoordinate,
-                            channel.getBlocklistCoordinate(), channel.getNoStreamStrategy());
-                } else {
-                    return new Channel(channel.getSchemaVersion(), channel.getName(), channel.getDescription(), channel.getVendor(), channel.getRepositories(), substitutedChannelManifestCoordinate,
-                            channel.getBlocklistCoordinate(), channel.getNoStreamStrategy(), null, null);
-                }
+                return new Channel.Builder(channel)
+                        .setManifestCoordinate(substitutedChannelManifestCoordinate)
+                        .build();
             }
         }
     }

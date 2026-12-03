@@ -36,7 +36,6 @@ import org.wildfly.channel.ArtifactCoordinate;
 import org.wildfly.channel.Channel;
 import org.wildfly.channel.ChannelManifest;
 import org.wildfly.channel.ChannelManifestMapper;
-import org.wildfly.channel.ChannelMapper;
 import org.wildfly.channel.Repository;
 import org.wildfly.channel.Stream;
 import org.wildfly.channel.maven.ChannelCoordinate;
@@ -206,7 +205,16 @@ public class ArtifactPromoter {
     }
 
     static Channel syntheticChannel(List<Repository> repositories, Boolean gpgCheck, List<String> gpgUrls) {
-        return new Channel(ChannelMapper.CURRENT_SCHEMA_VERSION, "", "", null, repositories, null, null, null,
-                gpgCheck, gpgUrls);
+        final Channel.Builder builder = new Channel.Builder()
+                .setName("")
+                .setDescription("")
+                .setRepositories(repositories);
+        if (gpgCheck != null) {
+            builder.setGpgCheck(gpgCheck);
+        }
+        if (gpgUrls != null) {
+            gpgUrls.forEach(builder::addGpgUrl);
+        }
+        return builder.build();
     }
 }

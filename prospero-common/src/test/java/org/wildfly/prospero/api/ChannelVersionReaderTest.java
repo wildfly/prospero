@@ -19,6 +19,7 @@ public class ChannelVersionReaderTest {
                         new Channel.Builder()
                                 .setName("test-channel")
                                 .setManifestCoordinate("org", "test")
+                                .addRepository("test-repo", "http://test.te")
                                 .build()
                 ),
                 new ManifestVersionRecord());
@@ -38,6 +39,7 @@ public class ChannelVersionReaderTest {
                         new Channel.Builder()
                                 .setName("test-channel")
                                 .setManifestCoordinate("org", "test")
+                                .addRepository("test-repo", "http://test.te")
                                 .build()
                 ),
                 new ManifestVersionRecord(
@@ -66,6 +68,7 @@ public class ChannelVersionReaderTest {
                         new Channel.Builder()
                                 .setName("test-channel")
                                 .setManifestUrl(new URL("http://test.te"))
+                                .addRepository("test-repo", "http://test.te")
                                 .build()
                 ),
                 new ManifestVersionRecord(

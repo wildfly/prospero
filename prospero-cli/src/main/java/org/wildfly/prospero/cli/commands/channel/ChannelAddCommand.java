@@ -86,7 +86,11 @@ public class ChannelAddCommand extends AbstractCommand {
             final ChannelManifestCoordinate manifest = ArtifactUtils.manifestCoordFromString(channelOptions.channelGroup.manifestLocation);
             try (TemporaryFilesManager temporaryFiles = TemporaryFilesManager.newInstance()) {
                 final List<Repository> repositories = RepositoryUtils.unzipArchives(RepositoryDefinition.from(channelOptions.channelGroup.repositoryDefs), temporaryFiles);
-                channel = new Channel(channelName, null, null, repositories, manifest, null, null);
+                channel = new Channel.Builder()
+                        .setName(channelName)
+                        .setRepositories(repositories)
+                        .setManifestCoordinate(manifest)
+                        .build();
             }
         }
 
@@ -110,8 +114,9 @@ public class ChannelAddCommand extends AbstractCommand {
                 throw CliMessages.MESSAGES.sizeOfChannel(channelFile);
             }
 
-            return new Channel(channelName, channel.getDescription(), channel.getVendor(), channel.getRepositories(),
-                    channel.getManifestCoordinate(), channel.getBlocklistCoordinate(), channel.getNoStreamStrategy());
+            return new Channel.Builder(channel)
+                    .setName(channelName)
+                    .build();
         } catch (InvalidChannelMetadataException e) {
             // keep the error in sync with other operations (e.g. InstallCommand)
             throw ProsperoLogger.ROOT_LOGGER.invalidChannel(e);

@@ -200,16 +200,9 @@ public class GalleonEnvironment implements AutoCloseable {
             throw ProsperoLogger.ROOT_LOGGER.unableToCreateTemporaryFile(e);
         }
         List<Channel> channels = builder.channels.stream()
-                .map(c-> new Channel(
-                        c.getSchemaVersion(),
-                        c.getName(),
-                        c.getDescription(),
-                        c.getVendor(),
-                        c.getRepositories(),
-                        manifestCoord,
-                        c.getBlocklistCoordinate(),
-                        c.getNoStreamStrategy(),
-                        null, null))
+                .map(c -> new Channel.Builder(c)
+                        .setManifestCoordinate(manifestCoord)
+                        .build())
                 .collect(Collectors.toList());
         return channels;
     }

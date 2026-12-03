@@ -20,7 +20,6 @@ package org.wildfly.prospero.cli.commands.channel;
 import org.apache.commons.lang3.RandomStringUtils;
 import org.wildfly.channel.Channel;
 import org.wildfly.channel.ChannelManifestCoordinate;
-import org.wildfly.channel.Repository;
 import org.wildfly.prospero.actions.MetadataAction;
 import org.wildfly.prospero.api.ArtifactUtils;
 import org.wildfly.prospero.api.exceptions.MetadataException;
@@ -40,7 +39,6 @@ import java.net.URL;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.util.List;
 import java.util.Optional;
 
 @CommandLine.Command(
@@ -106,9 +104,11 @@ public class ChannelInitializeCommand extends AbstractCommand {
 
             // add new channel
             console.println(CliMessages.MESSAGES.registeringCustomChannel(manifestName.get()));
-            Channel channel = new Channel("customization", null, null,
-                    List.of(new Repository(CUSTOMIZATION_REPO_ID, url.toExternalForm())),
-                    ArtifactUtils.manifestCoordFromString(manifestName.get()), null, null);
+            Channel channel = new Channel.Builder()
+                    .setName("customization")
+                    .addRepository(CUSTOMIZATION_REPO_ID, url.toExternalForm())
+                    .setManifestCoordinate(ArtifactUtils.manifestCoordFromString(manifestName.get()))
+                    .build();
             metadataAction.addChannel(channel);
         }
 

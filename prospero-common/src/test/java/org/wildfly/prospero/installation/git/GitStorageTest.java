@@ -30,8 +30,6 @@ import org.jboss.galleon.xml.ProvisioningXmlWriter;
 import org.junit.After;
 import org.wildfly.channel.Channel;
 import org.wildfly.channel.ChannelManifest;
-import org.wildfly.channel.ChannelManifestCoordinate;
-import org.wildfly.channel.Repository;
 import org.wildfly.prospero.api.Diff;
 import org.wildfly.prospero.api.FeatureChange;
 import org.wildfly.prospero.metadata.ManifestVersionRecord;
@@ -71,10 +69,7 @@ import static org.wildfly.prospero.api.FeatureChange.Type.LAYERS;
 @SuppressWarnings("OptionalGetWithoutIsPresent")
 public class GitStorageTest {
 
-    protected static final Channel A_CHANNEL = new Channel("channel-1", "old", null,
-            List.of(new Repository("test", "http://test.te")),
-            new ChannelManifestCoordinate("foo", "bar"),
-            null, null);
+    protected static final Channel A_CHANNEL = channel("channel-1", "old", "bar");
     @Rule
     public TemporaryFolder folder = new TemporaryFolder();
     private Path base;
@@ -156,7 +151,7 @@ public class GitStorageTest {
     @Test
     public void initialRecordStoresConfigState() throws Exception {
         ProsperoMetadataUtils.writeManifest(base.resolve(ProsperoMetadataUtils.MANIFEST_FILE_NAME), manifest);
-        generateProsperoConfig(List.of(new Channel("", "", null, null, null, null, null)));
+        generateProsperoConfig(List.of(channel("", "", null)));
 
         gitStorage.record();
 
@@ -170,19 +165,24 @@ public class GitStorageTest {
         ProsperoMetadataUtils.writeChannelsConfiguration(base.resolve(ProsperoMetadataUtils.INSTALLER_CHANNELS_FILE_NAME), channels);
     }
 
+    private static Channel channel(String name, String description, String artifactId) {
+        final Channel.Builder builder = new Channel.Builder()
+                .setName(name)
+                .setDescription(description)
+                .addRepository("test", "http://test.te");
+        if (artifactId != null) {
+            builder.setManifestCoordinate("foo", artifactId);
+        }
+        return builder.build();
+    }
+
     @Test
     public void testChangedChannel() throws Exception {
         ProsperoMetadataUtils.writeManifest(base.resolve(ProsperoMetadataUtils.MANIFEST_FILE_NAME), manifest);
-        generateProsperoConfig(List.of(new Channel("channel-1", "old", null,
-                List.of(new Repository("test", "http://test.te")),
-                new ChannelManifestCoordinate("foo", "bar"),
-                null, null)));
+        generateProsperoConfig(List.of(channel("channel-1", "old", "bar")));
         gitStorage.record();
 
-        generateProsperoConfig(List.of(new Channel("channel-1", "new", null,
-                List.of(new Repository("test", "http://test.te")),
-                new ChannelManifestCoordinate("foo", "bar2"),
-                null, null)));
+        generateProsperoConfig(List.of(channel("channel-1", "new", "bar2")));
         gitStorage.recordConfigChange();
 
         final SavedState savedState = gitStorage.getRevisions().get(0);
@@ -196,14 +196,8 @@ public class GitStorageTest {
     @Test
     public void testAddedChannel() throws Exception {
         ProsperoMetadataUtils.writeManifest(base.resolve(ProsperoMetadataUtils.MANIFEST_FILE_NAME), manifest);
-        final Channel channel1 = new Channel("channel-1", "old", null,
-                List.of(new Repository("test", "http://test.te")),
-                new ChannelManifestCoordinate("foo", "bar"),
-                null, null);
-        final Channel channel2 = new Channel("channel-2", "new", null,
-                List.of(new Repository("test", "http://test.te")),
-                new ChannelManifestCoordinate("foo", "bar"),
-                null, null);
+        final Channel channel1 = channel("channel-1", "old", "bar");
+        final Channel channel2 = channel("channel-2", "new", "bar");
 
         generateProsperoConfig(List.of(channel1));
         gitStorage.record();
@@ -222,14 +216,8 @@ public class GitStorageTest {
     @Test
     public void testRemovedChannel() throws Exception {
         ProsperoMetadataUtils.writeManifest(base.resolve(ProsperoMetadataUtils.MANIFEST_FILE_NAME), manifest);
-        final Channel channel1 = new Channel("channel-1", "old", null,
-                List.of(new Repository("test", "http://test.te")),
-                new ChannelManifestCoordinate("foo", "bar"),
-                null, null);
-        final Channel channel2 = new Channel("channel-2", "new", null,
-                List.of(new Repository("test", "http://test.te")),
-                new ChannelManifestCoordinate("foo", "bar"),
-                null, null);
+        final Channel channel1 = channel("channel-1", "old", "bar");
+        final Channel channel2 = channel("channel-2", "new", "bar");
 
         generateProsperoConfig(List.of(channel1, channel2));
         gitStorage.record();
@@ -248,14 +236,8 @@ public class GitStorageTest {
     @Test
     public void testNoChangedChannels() throws Exception {
         ProsperoMetadataUtils.writeManifest(base.resolve(ProsperoMetadataUtils.MANIFEST_FILE_NAME), manifest);
-        final Channel channel1 = new Channel("channel-1", "old", null,
-                List.of(new Repository("test", "http://test.te")),
-                new ChannelManifestCoordinate("foo", "bar"),
-                null, null);
-        final Channel channel2 = new Channel("channel-2", "new", null,
-                List.of(new Repository("test", "http://test.te")),
-                new ChannelManifestCoordinate("foo", "bar"),
-                null, null);
+        final Channel channel1 = channel("channel-1", "old", "bar");
+        final Channel channel2 = channel("channel-2", "new", "bar");
 
         generateProsperoConfig(List.of(channel1, channel2));
         gitStorage.record();
@@ -279,7 +261,7 @@ public class GitStorageTest {
     @Test
     public void initialRecordAdjustTimeForFolderCreationDate() throws Exception {
         ProsperoMetadataUtils.writeManifest(base.resolve(ProsperoMetadataUtils.MANIFEST_FILE_NAME), manifest);
-        generateProsperoConfig(List.of(new Channel("", "", null, null, null, null, null)));
+        generateProsperoConfig(List.of(channel("", "", null)));
 
         // ensure there's a time gap between creation of the folder and record
         final Instant metadataDirCreationTime = Files.readAttributes(base, BasicFileAttributes.class).creationTime().toInstant();
@@ -296,10 +278,7 @@ public class GitStorageTest {
     @Test
     public void showChangesForInitialCommit() throws Exception {
         setArtifact(manifest, "org.test:test:1.2.3");
-        final Channel channel1 = new Channel("channel-1", "old", null,
-                List.of(new Repository("test", "http://test.te")),
-                new ChannelManifestCoordinate("foo", "bar"),
-                null, null);
+        final Channel channel1 = channel("channel-1", "old", "bar");
 
         generateProsperoConfig(List.of(channel1));
 
@@ -323,10 +302,7 @@ public class GitStorageTest {
     @Test
     public void recordWithAdditionalInformation() throws Exception {
         setArtifact(manifest, "org.test:test:1.2.3");
-        final Channel channel1 = new Channel("channel-1", "old", null,
-                List.of(new Repository("test", "http://test.te")),
-                new ChannelManifestCoordinate("foo", "bar"),
-                null, null);
+        final Channel channel1 = channel("channel-1", "old", "bar");
 
         generateProsperoConfig(List.of(channel1));
         // create the manifest version record to provide version info for commit
@@ -343,10 +319,7 @@ public class GitStorageTest {
     @Test
     public void readCommitWithOnlyType() throws Exception {
         setArtifact(manifest, "org.test:test:1.2.3");
-        final Channel channel1 = new Channel("channel-1", "old", null,
-                List.of(new Repository("test", "http://test.te")),
-                new ChannelManifestCoordinate("foo", "bar"),
-                null, null);
+        final Channel channel1 = channel("channel-1", "old", "bar");
 
         generateProsperoConfig(List.of(channel1));
 
@@ -654,22 +627,13 @@ public class GitStorageTest {
     @Test
     public void testChangedChannelToCurrent() throws Exception {
         ProsperoMetadataUtils.writeManifest(base.resolve(ProsperoMetadataUtils.MANIFEST_FILE_NAME), manifest);
-        generateProsperoConfig(List.of(new Channel("channel-1", "old", null,
-                List.of(new Repository("test", "http://test.te")),
-                new ChannelManifestCoordinate("foo", "bar"),
-                null, null)));
+        generateProsperoConfig(List.of(channel("channel-1", "old", "bar")));
         gitStorage.record();
 
-        generateProsperoConfig(List.of(new Channel("channel-1", "new", null,
-                List.of(new Repository("test", "http://test.te")),
-                new ChannelManifestCoordinate("foo", "bar2"),
-                null, null)));
+        generateProsperoConfig(List.of(channel("channel-1", "new", "bar2")));
         gitStorage.recordConfigChange();
 
-        generateProsperoConfig(List.of(new Channel("channel-1", "latest", null,
-                List.of(new Repository("test", "http://test.te")),
-                new ChannelManifestCoordinate("foo", "bar3"),
-                null, null)));
+        generateProsperoConfig(List.of(channel("channel-1", "latest", "bar3")));
         gitStorage.recordConfigChange();
 
         final SavedState savedState = gitStorage.getRevisions().get(2);

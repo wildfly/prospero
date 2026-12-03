@@ -153,6 +153,7 @@ public class UpdateFinderTest {
                         new Channel.Builder()
                                 .setName("test-channel")
                                 .setManifestCoordinate("t", "c", "1.0.1")
+                                .addRepository("test-repo", "http://test.te")
                                 .build(),
                         manifestBuilder
                                 .build(),
@@ -203,6 +204,7 @@ public class UpdateFinderTest {
                         new Channel.Builder()
                                 .setName("test-channel")
                                 .setManifestUrl(manifestTwo.toUri().toURL())
+                                .addRepository("test-repo", "http://test.te")
                                 .build(),
                         manifestBuilder
                                 .build(),
@@ -284,6 +286,7 @@ public class UpdateFinderTest {
                         new Channel.Builder()
                                 .setName("test-channel")
                                 .setManifestCoordinate("t", "c", "1.0.1")
+                                .addRepository("test-repo", "http://test.te")
                                 .build(),
                         manifestBuilder
                                 .build(),

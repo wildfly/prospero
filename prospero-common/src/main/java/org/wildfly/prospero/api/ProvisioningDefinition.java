@@ -260,7 +260,10 @@ public class ProvisioningDefinition {
     }
 
     private static Channel composeChannelFromManifest(ChannelManifestCoordinate manifestCoordinate, List<Repository> repositories) {
-        return new Channel(null, null, null, repositories, manifestCoordinate, null, null);
+        return new Channel.Builder()
+                .setRepositories(repositories)
+                .setManifestCoordinate(manifestCoordinate)
+                .build();
     }
 
     public static Builder builder() {

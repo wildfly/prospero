@@ -514,9 +514,9 @@ public class UpdateCommand extends AbstractParentCommand {
                 Files.copy(manifestPath, manifestPathCopy, StandardCopyOption.REPLACE_EXISTING);
                 channels = channels.stream().map(c -> {
                     try {
-                        return new Channel(c.getName(), c.getDescription(), c.getVendor(), c.getRepositories(),
-                                new ChannelManifestCoordinate(manifestPathCopy.toUri().toURL()),
-                                c.getBlocklistCoordinate(), c.getNoStreamStrategy());
+                        return new Channel.Builder(c)
+                                .setManifestCoordinate(new ChannelManifestCoordinate(manifestPathCopy.toUri().toURL()))
+                                .build();
                     } catch (MalformedURLException e) {
                         throw new RuntimeException(e);
                     }

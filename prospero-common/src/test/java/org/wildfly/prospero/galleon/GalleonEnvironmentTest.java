@@ -76,6 +76,7 @@ public class GalleonEnvironmentTest {
         Files.writeString(manifest.toPath(), "schemaVersion: 1.0.0\n + foo: bar");
         final Channel build = new Channel.Builder()
                 .setManifestUrl(manifest.toURI().toURL())
+                .addRepository("test", "https://repo.test")
                 .build();
         when(msm.newRepositorySystemSession(any())).thenReturn(session);
 
@@ -110,7 +111,9 @@ public class GalleonEnvironmentTest {
         final ManifestVersionRecord record = new ManifestVersionRecord();
         record.addManifest(new ManifestVersionRecord.MavenManifest(manifestArtifact.getGroupId(), manifestArtifact.getArtifactId(),
                 manifestArtifact.getVersion(), "desc"));
-        GalleonEnvironment.builder(temp.newFolder().toPath(), List.of(new Channel()), msm, true)
+        GalleonEnvironment.builder(temp.newFolder().toPath(), List.of(new Channel.Builder()
+                .addRepository("test", "https://repo.test")
+                .build()), msm, true)
                 .setRestoreManifest(restoreManifest, record)
                 .build();
 
@@ -142,7 +145,9 @@ public class GalleonEnvironmentTest {
                 missingArtifact.getVersion(), "desc"));
         record.addManifest(new ManifestVersionRecord.MavenManifest(manifestArtifact.getGroupId(), manifestArtifact.getArtifactId(),
                 manifestArtifact.getVersion(), "desc"));
-        GalleonEnvironment.builder(temp.newFolder().toPath(), List.of(new Channel()), msm, true)
+        GalleonEnvironment.builder(temp.newFolder().toPath(), List.of(new Channel.Builder()
+                .addRepository("test", "https://repo.test")
+                .build()), msm, true)
                 .setRestoreManifest(restoreManifest, record)
                 .build();
 
@@ -159,9 +164,11 @@ public class GalleonEnvironmentTest {
 
         final Channel c1 = new Channel.Builder()
                 .setManifestCoordinate("group", "artifactOne", "1.0.0")
+                .addRepository("test", "https://repo.test")
                 .build();
         final Channel c2 = new Channel.Builder()
                 .setManifestCoordinate("group", "artifactTwo", "1.0.0")
+                .addRepository("test", "https://repo.test")
                 .build();
         final ChannelManifest restoreManifest = new ChannelManifest("restore manifest", null, null, Collections.emptyList());
 

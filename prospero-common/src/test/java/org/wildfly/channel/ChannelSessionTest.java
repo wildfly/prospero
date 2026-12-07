@@ -45,6 +45,7 @@ public class ChannelSessionTest {
         factory = new VersionResolverFactory(system, msm.newRepositorySystemSession(system));
         Channel channel = new Channel.Builder()
                 .setManifestUrl(new URL("file:idontexist.yaml"))
+                .addRepository("test", "file:foobar")
                 .build();
         try {
             new ChannelSession(List.of(channel), factory);

@@ -257,4 +257,47 @@ if "x%NOPAUSE%" == "x" pause
 :END_NO_PAUSE
 set "EXIT_LEVEL=%errorlevel%"
 if exist "%TMP_JBOSS_MODULES%" del /Q "%TMP_JBOSS_MODULES%"
+call :PROCESS_PENDING_DELETES
 exit /b %EXIT_LEVEL%
+
+rem Remove files that could not be deleted while the JVM was running, because they were in use
+rem (e.g. jars of the modules used by the installation manager itself). The entries are relative
+rem to PROSPERO_HOME, files are listed before directories and directories are removed only if empty.
+:PROCESS_PENDING_DELETES
+setlocal EnableDelayedExpansion
+set "PENDING_FILE=%PROSPERO_HOME%\.installation\.pending-deletes"
+if not exist "!PENDING_FILE!" goto :PENDING_DELETES_END
+set "PENDING_TMP=!PENDING_FILE!.tmp"
+if exist "!PENDING_TMP!" del /Q "!PENDING_TMP!"
+for /f "usebackq delims=" %%f in ("!PENDING_FILE!") do (
+    set "ENTRY=%%f"
+    set "ENTRY=!ENTRY:/=\!"
+    set "VALID=true"
+    if not "!ENTRY:..=!" == "!ENTRY!" set "VALID=false"
+    if not "!ENTRY::=!" == "!ENTRY!" set "VALID=false"
+    if "!ENTRY:~0,1!" == "\" set "VALID=false"
+    if /i "!ENTRY:~0,14!" == ".installation\" set "VALID=false"
+    if /i "!ENTRY:~0,9!" == ".galleon\" set "VALID=false"
+    if /i "!ENTRY:~0,12!" == ".update.old\" set "VALID=false"
+    if /i "!ENTRY!" == ".installation" set "VALID=false"
+    if /i "!ENTRY!" == ".galleon" set "VALID=false"
+    if /i "!ENTRY!" == ".update.old" set "VALID=false"
+    if "!VALID!" == "true" (
+        set "TARGET=!PROSPERO_HOME!\!ENTRY!"
+        if exist "!TARGET!\*" (
+            rd "!TARGET!" >nul 2>&1
+            if exist "!TARGET!\*" >>"!PENDING_TMP!" echo(%%f
+        ) else if exist "!TARGET!" (
+            del /F /Q "!TARGET!" >nul 2>&1
+            if exist "!TARGET!" >>"!PENDING_TMP!" echo(%%f
+        )
+    )
+)
+if exist "!PENDING_TMP!" (
+    move /Y "!PENDING_TMP!" "!PENDING_FILE!" >nul
+) else (
+    del /Q "!PENDING_FILE!"
+)
+:PENDING_DELETES_END
+endlocal
+goto :EOF

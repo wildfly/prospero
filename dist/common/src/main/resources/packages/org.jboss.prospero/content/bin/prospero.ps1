@@ -325,6 +325,48 @@ function Get-RandomFilename {
 
 $JAVA_OPTS = Get-Java-Opts
 
+# Remove files that could not be deleted while the JVM was running, because they were in use
+# (e.g. jars of the modules used by the installation manager itself). The entries are relative
+# to PROSPERO_HOME, files are listed before directories and directories are removed only if empty.
+Function Remove-PendingDeletes {
+    $pendingFile = Join-Path $PROSPERO_HOME ".installation\.pending-deletes"
+    if (!(Test-Path -LiteralPath $pendingFile -PathType Leaf)) {
+        return
+    }
+    # metadata folders managed by the installation manager, must never be removed
+    $protectedDirs = @('.installation', '.galleon', '.update.old')
+    $remaining = @()
+    foreach ($line in [System.IO.File]::ReadAllLines($pendingFile)) {
+        $entry = $line.Trim([char]0xFEFF, ' ', "`t")
+        if (!$entry -or $entry.Contains('..') -or $entry.Contains(':') -or $entry.StartsWith('/') -or $entry.StartsWith('\')) {
+            continue
+        }
+        # -contains is case-insensitive, matching the behaviour of the Windows file system
+        if ($protectedDirs -contains $entry.Split([char[]]@('/', '\'))[0]) {
+            continue
+        }
+        $target = Join-Path $PROSPERO_HOME ($entry -replace '/', '\')
+        if (Test-Path -LiteralPath $target -PathType Container) {
+            if (!(Get-ChildItem -LiteralPath $target -Force | Select-Object -First 1)) {
+                Remove-Item -LiteralPath $target -Force -ErrorAction SilentlyContinue
+            }
+            if (Test-Path -LiteralPath $target) {
+                $remaining += $entry
+            }
+        } elseif (Test-Path -LiteralPath $target) {
+            Remove-Item -LiteralPath $target -Force -ErrorAction SilentlyContinue
+            if (Test-Path -LiteralPath $target) {
+                $remaining += $entry
+            }
+        }
+    }
+    if ($remaining.Count -gt 0) {
+        [System.IO.File]::WriteAllLines($pendingFile, [string[]]$remaining)
+    } else {
+        Remove-Item -LiteralPath $pendingFile -Force -ErrorAction SilentlyContinue
+    }
+}
+
 # Use a copy of jboss-modules to avoid locking issues when jboss-modules is updated
 $TMP_JBOSS_MODULES = "$PROSPERO_HOME\jboss-modules-$(Get-RandomFilename).jar"
 while(Test-Path "$TMP_JBOSS_MODULES"){
@@ -342,5 +384,6 @@ try
     & $JAVA $PROG_ARGS
 } finally {
     Remove-Item $TMP_JBOSS_MODULES
+    Remove-PendingDeletes
 }
 

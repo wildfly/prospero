@@ -403,4 +403,18 @@ public interface ProsperoLogger extends BasicLogger {
     @Message(id = 275, value = "The candidate at [%s] was not prepared for %s operation.")
     InvalidUpdateCandidateException wrongCandidateOperation(Path candidateServer, ApplyCandidateAction.Type operationType);
 
+    @LogMessage(level = Logger.Level.WARN)
+    @Message(id = 276, value = "%d file(s) could not be removed from the installation [%s], most likely because they are in use. "
+            + "They will be removed when the installation manager exits or the next time it is executed: %s")
+    void filesScheduledForDeletion(int count, Path installationDir, String files);
+
+    @LogMessage(level = Logger.Level.INFO)
+    @Message(id = 277, value = "Removed %d file(s) left over from a previous operation on the installation [%s].")
+    void pendingFilesDeleted(int count, Path installationDir);
+
+    @LogMessage(level = Logger.Level.WARN)
+    @Message(id = 278, value = "Unable to record files pending deletion in the installation [%s]. "
+            + "The following file(s) could not be removed and have to be removed manually: %s")
+    void unableToRecordPendingDeletes(Path installationDir, String files, @Cause IOException e);
+
 }

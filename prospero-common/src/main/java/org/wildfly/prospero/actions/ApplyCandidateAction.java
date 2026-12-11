@@ -41,8 +41,8 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -92,6 +92,8 @@ public class ApplyCandidateAction {
     private final Path updateDir;
     private final Path installationDir;
     private final SystemPaths systemPaths;
+    // files that could not be removed from the installation (e.g. locked on Windows), relative to installationDir
+    private final Set<String> pendingDeletes = new LinkedHashSet<>();
 
     private static final Logger log = Logger.getLogger(ApplyCandidateAction.class);
 
@@ -175,6 +177,11 @@ public class ApplyCandidateAction {
             throw ex;
         }
 
+        // JBEAP-31797: remove files left over by a previous operation before computing the user changes,
+        // otherwise they would be treated as files added by the user
+        PendingDeletes.process(installationDir);
+        pendingDeletes.clear();
+
         final FsDiff diffs = GalleonUtils.findChanges(installationDir);
         ApplyStageBackup backup = null;
         try {
@@ -202,6 +209,7 @@ public class ApplyCandidateAction {
             }
 
             updateMetadata(operation);
+            schedulePendingDeletes();
             ProsperoLogger.ROOT_LOGGER.candidateApplied(operation.text, installationDir);
 
             // remove the backup if the apply operation was successful
@@ -613,8 +621,30 @@ public class ApplyCandidateAction {
         return Collections.unmodifiableList(conflicts);
     }
 
-    public void deleteWithStreams(Path path) throws IOException {
-        Files.walk(path).sorted(Comparator.reverseOrder()).map(Path::toFile).forEach(File::delete);
+    /**
+     * records the files that could not be removed during the apply, so that they can be removed once they are
+     * no longer in use (when the JVM exits, by the start scripts, or the next time the installation manager runs).
+     * Entries that are part of the applied candidate are dropped.
+     */
+    private void schedulePendingDeletes() {
+        try {
+            final Set<String> entries = PendingDeletes.read(installationDir);
+            entries.addAll(pendingDeletes);
+            entries.removeIf(entry -> Files.exists(updateDir.resolve(entry)));
+            PendingDeletes.write(installationDir, entries);
+            if (!pendingDeletes.isEmpty()) {
+                ProsperoLogger.ROOT_LOGGER.filesScheduledForDeletion(pendingDeletes.size(), installationDir,
+                        String.join(", ", pendingDeletes));
+            }
+        } catch (IOException e) {
+            // the candidate has been applied already, don't fail the operation because of left over files
+            if (!pendingDeletes.isEmpty()) {
+                ProsperoLogger.ROOT_LOGGER.unableToRecordPendingDeletes(installationDir,
+                        String.join(", ", pendingDeletes), e);
+            } else {
+                ProsperoLogger.ROOT_LOGGER.debug("Unable to update the list of files pending deletion", e);
+            }
+        }
     }
 
     private List<FileConflict> doApplyUpdate(FsDiff fsDiff) throws IOException, ProvisioningException {
@@ -698,9 +728,12 @@ public class ApplyCandidateAction {
                         ProsperoLogger.ROOT_LOGGER.debug("Deleting the file " + relative + " that doesn't exist in the update");
                     }
                     try {
-                        deleteWithStreams(file);
-                    } catch (Exception e2) {
-                        ProsperoLogger.ROOT_LOGGER.debug("Problem during delete the file: " + relative + " with: " + e2.getMessage());
+                        Files.delete(file);
+                    } catch (IOException e) {
+                        // JBEAP-31797: on Windows, files used by the running JVM (e.g. the installation manager's
+                        // own module jars) cannot be removed. Schedule them to be removed later.
+                        ProsperoLogger.ROOT_LOGGER.debug("Unable to delete the file " + relative + ", scheduling it for deletion: " + e);
+                        pendingDeletes.add(fsDiffKey);
                     }
                 }
                 return FileVisitResult.CONTINUE;
@@ -755,6 +788,9 @@ public class ApplyCandidateAction {
                         }
                         IoUtils.recursiveDelete(dir);
                         return FileVisitResult.SKIP_SUBTREE;
+                    } else if (!isAdded(pathKey, fsDiff) && !Files.exists(target) && containsPendingDelete(pathKey)) {
+                        // the directory will be empty once the pending files are removed
+                        pendingDeletes.add(getFsDiffKey(relative, false));
                     }
                 }
                 return FileVisitResult.CONTINUE;
@@ -821,6 +857,10 @@ public class ApplyCandidateAction {
             throw new RuntimeException("Unable to list children of " + dir);
         }
         return children.length == 0;
+    }
+
+    private boolean containsPendingDelete(String dirKey) {
+        return pendingDeletes.stream().anyMatch(p -> p.startsWith(dirKey));
     }
 
     private static boolean isAdded(String pathKey, FsDiff fsDiff) {

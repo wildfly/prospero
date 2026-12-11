@@ -34,6 +34,7 @@ import org.jboss.galleon.repo.RepositoryArtifactResolver;
 import org.jboss.galleon.universe.FeaturePackLocation;
 import org.jboss.galleon.universe.maven.repo.SimplisticMavenRepoManager;
 import org.junit.Assert;
+import org.junit.Assume;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertThrows;
@@ -656,6 +657,116 @@ public class ApplyCandidateActionTest {
         // verify
         installationPath.resolve("test").toFile().setReadable(true);
         expectedState.assertState(installationPath);
+    }
+
+    @Test
+    public void testFilesThatCannotBeDeletedAreScheduledForDeletion() throws Exception {
+        // build test packages - the module slot changes between versions, like a versioned module jar
+        creator.newFeaturePack(FeaturePackLocation.fromString(FPL_100).getFPID())
+                .newPackage("p1", true)
+                .writeContent("prod1/p1.txt", "p1 1.0.0")
+                .writeContent("modules/foo/1.0/foo.jar", "foo 1.0.0")
+                .getFeaturePack();
+        creator.newFeaturePack(FeaturePackLocation.fromString(FPL_101).getFPID())
+                .newPackage("p1", true)
+                .writeContent("prod1/p1.txt", "p1 1.0.1")
+                .writeContent("modules/foo/1.1/foo.jar", "foo 1.0.1")
+                .getFeaturePack();
+        creator.install();
+
+        install(installationPath, FPL_100);
+        prepareUpdate(updatePath, installationPath, FPL_101);
+
+        // simulate a file locked by the running JVM (Windows) by making its parent directory read-only
+        final Path lockedDir = installationPath.resolve("modules/foo/1.0");
+        final Path lockedFile = lockedDir.resolve("foo.jar");
+        lockedDir.toFile().setWritable(false);
+        try {
+            Assume.assumeFalse("Unable to simulate a locked file (running as root or on Windows)",
+                    lockedFile.toFile().delete());
+
+            final List<FileConflict> conflicts = new ApplyCandidateAction(installationPath, updatePath)
+                    .applyUpdate(ApplyCandidateAction.Type.UPDATE);
+
+            assertThat(conflicts).isEmpty();
+            assertThat(installationPath.resolve("prod1/p1.txt")).hasContent("p1 1.0.1");
+            assertThat(installationPath.resolve("modules/foo/1.1/foo.jar")).hasContent("foo 1.0.1");
+            assertThat(lockedFile).exists();
+            assertThat(PendingDeletes.read(installationPath))
+                    .containsExactly("modules/foo/1.0/foo.jar", "modules/foo/1.0");
+        } finally {
+            lockedDir.toFile().setWritable(true);
+        }
+
+        // the next run removes the files once they are no longer in use
+        PendingDeletes.process(installationPath);
+
+        assertThat(lockedDir).doesNotExist();
+        assertThat(installationPath.resolve("modules/foo/1.1/foo.jar")).hasContent("foo 1.0.1");
+        assertThat(PendingDeletes.getFile(installationPath)).doesNotExist();
+    }
+
+    @Test
+    public void testFailureToRecordPendingDeletesDoesNotFailApply() throws Exception {
+        creator.newFeaturePack(FeaturePackLocation.fromString(FPL_100).getFPID())
+                .newPackage("p1", true)
+                .writeContent("prod1/p1.txt", "p1 1.0.0")
+                .writeContent("modules/foo/1.0/foo.jar", "foo 1.0.0")
+                .getFeaturePack();
+        creator.newFeaturePack(FeaturePackLocation.fromString(FPL_101).getFPID())
+                .newPackage("p1", true)
+                .writeContent("prod1/p1.txt", "p1 1.0.1")
+                .writeContent("modules/foo/1.1/foo.jar", "foo 1.0.1")
+                .getFeaturePack();
+        creator.install();
+
+        install(installationPath, FPL_100);
+        prepareUpdate(updatePath, installationPath, FPL_101);
+
+        // make the pending deletes file unreadable and unwritable by replacing it with a directory
+        Files.createDirectories(PendingDeletes.getFile(installationPath));
+
+        final Path lockedDir = installationPath.resolve("modules/foo/1.0");
+        final Path lockedFile = lockedDir.resolve("foo.jar");
+        lockedDir.toFile().setWritable(false);
+        try {
+            Assume.assumeFalse("Unable to simulate a locked file (running as root or on Windows)",
+                    lockedFile.toFile().delete());
+
+            final List<FileConflict> conflicts = new ApplyCandidateAction(installationPath, updatePath)
+                    .applyUpdate(ApplyCandidateAction.Type.UPDATE);
+
+            // the candidate is applied even though the left over files could not be recorded
+            assertThat(conflicts).isEmpty();
+            assertThat(installationPath.resolve("prod1/p1.txt")).hasContent("p1 1.0.1");
+            assertThat(installationPath.resolve("modules/foo/1.1/foo.jar")).hasContent("foo 1.0.1");
+            assertThat(lockedFile).exists();
+            assertThat(PendingDeletes.getFile(installationPath)).isDirectory();
+        } finally {
+            lockedDir.toFile().setWritable(true);
+        }
+    }
+
+    @Test
+    public void testPendingDeletesAreProcessedBeforeApplyingCandidate() throws Exception {
+        createSimpleFeaturePacks();
+
+        install(installationPath, FPL_100);
+        prepareUpdate(updatePath, installationPath, FPL_101);
+
+        // a file left over by a previous update - not tracked by Galleon anymore
+        Files.createDirectories(installationPath.resolve("modules/old/main"));
+        writeContent("modules/old/main/old.jar", "old");
+        PendingDeletes.write(installationPath, List.of("modules/old/main/old.jar", "modules/old/main", "modules/old"));
+
+        final List<FileConflict> conflicts = new ApplyCandidateAction(installationPath, updatePath)
+                .applyUpdate(ApplyCandidateAction.Type.UPDATE);
+
+        // the left over file is not treated as a user change
+        assertThat(conflicts).isEmpty();
+        assertThat(installationPath.resolve("modules/old")).doesNotExist();
+        assertThat(installationPath.resolve("prod1/p1.txt")).hasContent("p1 1.0.1");
+        assertThat(PendingDeletes.getFile(installationPath)).doesNotExist();
     }
 
     private void createSimpleFeaturePacks() throws ProvisioningException {

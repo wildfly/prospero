@@ -49,5 +49,8 @@
     <artifact name="${io.smallrye.common:smallrye-common-cpu}"/>
     <artifact name="${io.smallrye.common:smallrye-common-os}"/>
     <artifact name="${io.smallrye.common:smallrye-common-expression}"/>
+    <artifact name="${io.smallrye.common:smallrye-common-ref}"/>
+    <artifact name="${io.smallrye.common:smallrye-common-constraint}"/>
+    <artifact name="${io.smallrye.common:smallrye-common-function}"/>
   </resources>
 </module>

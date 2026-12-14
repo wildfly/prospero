@@ -102,6 +102,10 @@
             <artifactId>jboss-logmanager</artifactId>
         </dependency>
         <dependency>
+            <groupId>org.wildfly.common</groupId>
+            <artifactId>wildfly-common</artifactId>
+        </dependency>
+        <dependency>
             <groupId>org.jboss.logging</groupId>
             <artifactId>jboss-logging-annotations</artifactId>
             <!-- Compile time dependency of this module, but not needed by modules that depend on this module. -->

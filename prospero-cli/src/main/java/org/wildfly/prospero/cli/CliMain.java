@@ -18,10 +18,9 @@
 package org.wildfly.prospero.cli;
 
 import org.jboss.logging.Logger;
-import org.jboss.logmanager.Configurator;
 import org.jboss.logmanager.Level;
-import org.jboss.logmanager.PropertyConfigurator;
-import org.jboss.logmanager.config.LogContextConfiguration;
+import org.jboss.logmanager.LogContext;
+import org.jboss.logmanager.configuration.ContextConfiguration;
 import org.wildfly.prospero.DistributionInfo;
 import org.wildfly.prospero.VersionLogger;
 import org.wildfly.prospero.cli.commands.ChannelCommand;
@@ -42,6 +41,7 @@ import org.wildfly.prospero.cli.commands.channel.ChannelRemoveCommand;
 import picocli.CommandLine;
 
 import java.util.Arrays;
+import java.util.logging.Handler;
 
 public class CliMain {
 
@@ -121,15 +121,20 @@ public class CliMain {
     }
 
     private static void enableDebugLogging() {
-        Configurator c = org.jboss.logmanager.Logger.getLogger("").getAttachment(Configurator.ATTACHMENT_KEY);
-        if (c instanceof PropertyConfigurator) {
-            LogContextConfiguration lcc = ((PropertyConfigurator) c).getLogContextConfiguration();
-            lcc.getLoggerConfiguration("org.wildfly.prospero").setLevel(Level.DEBUG.getName());
-            lcc.getHandlerConfiguration("CONSOLE").setLevel(Level.DEBUG.getName());
-            if (!lcc.getLoggerConfiguration("").getHandlerNames().contains("CONSOLE")) {
-                lcc.getLoggerConfiguration("").addHandlerName("CONSOLE");
+        final LogContext logContext = LogContext.getLogContext();
+        final ContextConfiguration lcc = logContext.getAttachment(ContextConfiguration.CONTEXT_CONFIGURATION_KEY);
+        if (lcc != null) {
+            lcc.getLogger("org.wildfly.prospero").setLevel(Level.DEBUG);
+            final Handler consoleHandler = lcc.getHandler("CONSOLE");
+            if (consoleHandler != null) {
+                consoleHandler.setLevel(Level.DEBUG);
+                final org.jboss.logmanager.Logger rootLogger = lcc.getLogger("");
+                final boolean hasConsoleHandler = Arrays.stream(rootLogger.getHandlers())
+                        .anyMatch(handler -> handler == consoleHandler);
+                if (!hasConsoleHandler) {
+                    rootLogger.addHandler(consoleHandler);
+                }
             }
-            lcc.commit();
         } else {
             logger.warn("Cannot change logging level, using default.");
         }

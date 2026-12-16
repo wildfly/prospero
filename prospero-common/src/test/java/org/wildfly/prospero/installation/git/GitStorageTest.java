@@ -21,6 +21,7 @@ import org.apache.commons.io.FileUtils;
 import org.assertj.core.api.iterable.ThrowingExtractor;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.api.errors.GitAPIException;
+import org.eclipse.jgit.errors.RepositoryNotFoundException;
 import org.eclipse.jgit.revwalk.RevCommit;
 import org.eclipse.jgit.treewalk.TreeWalk;
 import org.jboss.galleon.config.ConfigModel;
@@ -36,6 +37,7 @@ import org.wildfly.prospero.metadata.ManifestVersionRecord;
 import org.wildfly.prospero.api.ArtifactChange;
 import org.wildfly.prospero.api.ChannelChange;
 import org.wildfly.prospero.api.SavedState;
+import org.wildfly.prospero.api.exceptions.MetadataException;
 import org.wildfly.prospero.metadata.ProsperoMetadataUtils;
 import org.wildfly.prospero.model.ManifestYamlSupport;
 import org.junit.Before;
@@ -57,9 +59,11 @@ import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 import static org.wildfly.prospero.api.FeatureChange.Type.CONFIG;
@@ -159,6 +163,53 @@ public class GitStorageTest {
         HashSet<String> storedPaths = getPathsInCommit();
 
         assertThat(storedPaths).containsExactlyInAnyOrder("manifest.yaml", ProsperoMetadataUtils.INSTALLER_CHANNELS_FILE_NAME);
+    }
+
+    @Test
+    public void initGitRetriesOnTransientFailure() throws Exception {
+        final Path repoDir = folder.newFolder("retry-ok").toPath();
+        final AtomicInteger attempts = new AtomicInteger();
+
+        try (Git git = GitStorage.initGitWithRetry(repoDir, () -> {
+            if (attempts.incrementAndGet() <= GitStorage.INIT_RETRY_COUNT) {
+                throw new IOException("transient failure " + attempts.get());
+            }
+            return Git.init().setDirectory(repoDir.toFile()).call();
+        })) {
+            assertThat(git).isNotNull();
+        }
+
+        assertThat(attempts.get()).isEqualTo(GitStorage.INIT_RETRY_COUNT + 1);
+    }
+
+    @Test
+    public void initGitRethrowsLastExceptionAfterAllRetriesFail() {
+        final AtomicInteger attempts = new AtomicInteger();
+
+        assertThatThrownBy(() -> GitStorage.initGitWithRetry(base, () -> {
+            throw new IOException("boom " + attempts.incrementAndGet());
+        }))
+                .isInstanceOf(IOException.class)
+                .hasMessage("boom " + (GitStorage.INIT_RETRY_COUNT + 1));
+
+        assertThat(attempts.get()).isEqualTo(GitStorage.INIT_RETRY_COUNT + 1);
+    }
+
+    @Test
+    public void corruptedRepositoryReportsCauseAndMetadataPath() throws Exception {
+        // close the repository created in setUp and corrupt it
+        gitStorage.close();
+        gitStorage = null;
+        final Path gitDir = base.resolve(".git");
+        Files.writeString(gitDir.resolve("HEAD"), "");
+        FileUtils.deleteDirectory(gitDir.resolve("objects").toFile());
+
+        assertThatThrownBy(() -> new GitStorage(base.getParent()))
+                .isInstanceOf(MetadataException.class)
+                .hasMessageContaining("PRSP000219")
+                .hasMessageContaining("[" + base + "]")
+                .hasMessageContaining(RepositoryNotFoundException.class.getName())
+                .hasCauseInstanceOf(RepositoryNotFoundException.class);
     }
 
     private void generateProsperoConfig(List<Channel> channels) throws IOException {

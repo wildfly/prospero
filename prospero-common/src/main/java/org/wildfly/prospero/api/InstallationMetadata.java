@@ -125,7 +125,7 @@ public class InstallationMetadata implements AutoCloseable {
             }
             return metadata;
         } catch (IOException e) {
-            throw ProsperoLogger.ROOT_LOGGER.unableToCreateHistoryStorage(base.resolve(ProsperoMetadataUtils.METADATA_DIR), e);
+            throw ProsperoLogger.ROOT_LOGGER.unableToCreateHistoryStorage(base.resolve(ProsperoMetadataUtils.METADATA_DIR), e.toString(), e);
         }
     }
 

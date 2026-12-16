@@ -79,14 +79,48 @@ public class GitStorage implements AutoCloseable {
         SystemReader.setInstance(new NonPersistingSystemReader(systemReader));
     }
 
+    static final int INIT_RETRY_COUNT = 3;
+    static final long INIT_RETRY_DELAY_MS = 100;
+
+    @FunctionalInterface
+    interface GitInitializer {
+        Git init() throws GitAPIException, IOException;
+    }
+
     public GitStorage(Path base) throws MetadataException {
         this.base = base.resolve(ProsperoMetadataUtils.METADATA_DIR);
         try {
-            git = initGit();
+            git = initGitWithRetry(this.base, this::initGit);
         } catch (GitAPIException | IOException e) {
-            throw ProsperoLogger.ROOT_LOGGER.unableToCreateHistoryStorage(base, e);
+            throw ProsperoLogger.ROOT_LOGGER.unableToCreateHistoryStorage(this.base, e.toString(), e);
         }
         this.savedStateParser = new SavedStateParser();
+    }
+
+    /**
+     * Initializes the git repository, retrying a few times if the initialization fails. The failure
+     * can be transient (e.g. the filesystem not being fully consistent right after a process was killed).
+     * If all attempts fail, the last exception is re-thrown.
+     */
+    static Git initGitWithRetry(Path base, GitInitializer initializer) throws GitAPIException, IOException {
+        int attempt = 0;
+        while (true) {
+            try {
+                return initializer.init();
+            } catch (GitAPIException | IOException e) {
+                if (attempt++ >= INIT_RETRY_COUNT) {
+                    throw e;
+                }
+                ProsperoLogger.ROOT_LOGGER.debugf(e, "Unable to initialize history storage in %s, attempt nr %d/%d",
+                        base, attempt, INIT_RETRY_COUNT);
+                try {
+                    Thread.sleep(INIT_RETRY_DELAY_MS);
+                } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
+                    throw e;
+                }
+            }
+        }
     }
 
     public List<SavedState> getRevisions() throws MetadataException {

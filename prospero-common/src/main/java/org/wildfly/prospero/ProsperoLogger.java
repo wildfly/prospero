@@ -226,8 +226,8 @@ public interface ProsperoLogger extends BasicLogger {
     @LogMessage(level = Logger.Level.WARN)
     void unableToCloseStore(@Cause Exception e);
 
-    @Message(id = 219, value = "Unable to create history store at [%s]")
-    MetadataException unableToCreateHistoryStorage(Path path, @Cause Exception e);
+    @Message(id = 219, value = "Unable to create history store at [%s]: %s")
+    MetadataException unableToCreateHistoryStorage(Path path, String reason, @Cause Exception e);
 
     @Message(id = 220, value = "Provided metadata bundle [%s] is missing one or more entries")
     IllegalArgumentException incompleteMetadataBundle(Path path);

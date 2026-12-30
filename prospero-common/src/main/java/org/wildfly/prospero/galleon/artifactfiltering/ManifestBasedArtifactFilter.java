@@ -40,7 +40,7 @@ public class ManifestBasedArtifactFilter implements Predicate<ArtifactVersion> {
         }
         Stream stream = streamOptional.get();
         if (stream.getVersionPattern() != null) {
-            return stream.getVersionPattern().asPredicate().test(artifactVersion.version);
+            return stream.getVersionPattern().asMatchPredicate().test(artifactVersion.version);
         } else if (stream.getVersion() != null) {
             return stream.getVersion().equals(artifactVersion.version);
         } else {
